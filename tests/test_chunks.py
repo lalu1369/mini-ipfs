@@ -1,9 +1,4 @@
-import sys
-import os
 import pytest
-
-# Le decimos a Python que busque en la carpeta raíz (donde está ipfs_node)
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from ipfs_node.app.core import chunks
 
@@ -18,3 +13,4 @@ def test_chunks_size_invalid():
 
 def test_chunks_empty():
     assert list(chunks(b"", 3)) == []
+

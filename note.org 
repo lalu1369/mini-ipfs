@@ -1,0 +1,16 @@
+* phyton
+
+** range
+
+range(inicio, fin, paso) genera una lista de números saltando de paso en paso:
+range(0, 8, 3)   # genera: 0, 3, 6   (el siguiente sería 9, que ya pasa de 8)
+range(0, 10, 2)  # genera: 0, 2, 4, 6, 8
+
+Es como contar: empiezo en inicio, voy sumando paso, y me detengo antes de llegar a fin.
+
+** yield
+Normalmente una función usa return para devolver un solo valor y
+termina.
+
+yield es especial: devuelve un valor y luego continúa desde donde se
+quedó la próxima vez que se le pida. A esto se le llama generador.

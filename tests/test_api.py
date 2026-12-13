@@ -40,3 +40,47 @@ def test_get_block(tmp_path):
 def test_get_block_missing(tmp_path):
     client = make_client(tmp_path)
     assert client.get("/block/abc").status_code == 404
+
+from ipfs_node.app.store import BlockStore
+from ipfs_node.app.files import add_file
+
+
+class FakeResponse:
+    def __init__(self, status_code: int, content: bytes):
+        self.status_code = status_code
+        self.content = content
+
+
+def use_fake_peer(monkeypatch, peer: BlockStore, corrupt: bool = False):
+    def fake_get(url, timeout):
+        block_cid = url.rsplit("/", 1)[1]
+        if not peer.has(block_cid):
+            return FakeResponse(404, b"")
+        data = b"garbage" if corrupt else peer.get(block_cid)
+        return FakeResponse(200, data)
+
+    monkeypatch.setattr(main, "PEERS", ["http://peer"])
+    monkeypatch.setattr(main.httpx, "get", fake_get)
+
+
+def test_get_file_from_peer(tmp_path, monkeypatch):
+    client = make_client(tmp_path)
+    peer = BlockStore(tmp_path / "peer")
+    file_cid = add_file(peer, b"abcdefgh", "a.txt", size=3)
+    use_fake_peer(monkeypatch, peer)
+
+    r = client.get(f"/get/{file_cid}")
+    assert r.status_code == 200
+    assert r.content == b"abcdefgh"
+    assert main.store.has(file_cid)  # block saved locally
+
+
+def test_reject_corrupted_block_from_peer(tmp_path, monkeypatch):
+    client = make_client(tmp_path)
+    peer = BlockStore(tmp_path / "peer")
+    file_cid = add_file(peer, b"abcdefgh", "a.txt", size=3)
+    use_fake_peer(monkeypatch, peer, corrupt=True)
+
+    r = client.get(f"/get/{file_cid}")
+    assert r.status_code == 404
+    assert not main.store.has(file_cid)

@@ -3,7 +3,7 @@ import os
 from urllib.parse import quote
 
 import httpx
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from ipfs_node.app.core import cid
@@ -29,11 +29,21 @@ def fetch_block(block_cid: str) -> bool:
         return True
     return False
 
+def notify_peer(file_cid: str) -> None:
+    if not PEER:
+        return
+    try:
+        httpx.post(f"{PEER}/replicate/{file_cid}", timeout=30)
+    except httpx.HTTPError:
+        pass  # peer is down, it will fetch blocks on demand later
+
 
 @app.put("/files")
-async def upload_file(file: UploadFile):
+async def upload_file(file: UploadFile, background_tasks: BackgroundTasks):
     data = await file.read()
-    return {"cid": add_file(store, data, file.filename)}
+    file_cid = add_file(store, data, file.filename)
+    background_tasks.add_task(notify_peer, file_cid)
+    return {"cid": file_cid}
 
 
 @app.get("/files/{file_cid}")
@@ -56,6 +66,13 @@ def get_manifest(file_cid: str) -> dict:
         raise HTTPException(status_code=404, detail="not found")
     return json.loads(store.get(file_cid))
 
+@app.post("/replicate/{file_cid}")
+def replicate(file_cid: str):
+    manifest = get_manifest(file_cid)
+    for block_cid in manifest["chunks"]:
+        if not fetch_block(block_cid):
+            raise HTTPException(status_code=502, detail="missing block")
+    return {"replicated": file_cid}
 
 @app.get("/blocks/{block_cid}")
 def get_block(block_cid: str):

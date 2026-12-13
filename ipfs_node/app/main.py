@@ -27,3 +27,9 @@ def get(file_cid: str):
         media_type="application/octet-stream",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )
+
+@app.get("/block/{block_cid}")
+def get_block(block_cid: str):
+    if not store.has(block_cid):
+        raise HTTPException(status_code=404, detail="not found")
+    return Response(content=store.get(block_cid), media_type="application/octet-stream")

@@ -3,14 +3,22 @@ services:
     build: .
     ports: ["8001:8000"]
     volumes: ["node1-data:/data"]
+    environment:
+      PEERS: http://node2:8000,http://node3:8000
+
   node2:
     build: .
     ports: ["8002:8000"]
     volumes: ["node2-data:/data"]
+    environment:
+      PEERS: http://node1:8000,http://node3:8000
+
   node3:
     build: .
     ports: ["8003:8000"]
     volumes: ["node3-data:/data"]
+    environment: 
+      PEERS: http://node1:8000,http://node2:8000
 
 volumes:
   node1-data:

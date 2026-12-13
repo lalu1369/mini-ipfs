@@ -1,45 +1,44 @@
-import os
 import json
-import httpx
-
-from ipfs_node.app.core import cid
+import os
 from urllib.parse import quote
+
+import httpx
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import Response
+
+from ipfs_node.app.core import cid
 from ipfs_node.app.files import add_file, get_file
 from ipfs_node.app.store import BlockStore
 
 store = BlockStore(os.getenv("DATA_DIR", "data"))
-app = FastAPI()
-
-PEERS = [p for p in os.getenv("PEERS", "").split(",") if p]
+PEER = os.getenv("IPFS_PEER", "")
+app = FastAPI(title="ipfs-node")
 
 
 def fetch_block(block_cid: str) -> bool:
     if store.has(block_cid):
         return True
-    for peer in PEERS:
-        try:
-            r = httpx.get(f"{peer}/block/{block_cid}", timeout=5)
-        except httpx.HTTPError:
-            continue  # peer down, try the next one
-        if r.status_code == 200 and cid(r.content) == block_cid:
-            store.put(r.content)
-            return True
+    if not PEER:
+        return False
+    try:
+        r = httpx.get(f"{PEER}/blocks/{block_cid}", timeout=5)
+    except httpx.HTTPError:
+        return False  # peer is down
+    if r.status_code == 200 and cid(r.content) == block_cid:
+        store.put(r.content)
+        return True
     return False
 
-@app.post("/add")
-async def add(file: UploadFile):
+
+@app.put("/files")
+async def upload_file(file: UploadFile):
     data = await file.read()
-    file_cid = add_file(store, data, file.filename)
-    return {"cid": file_cid}
+    return {"cid": add_file(store, data, file.filename)}
 
 
-@app.get("/get/{file_cid}")
-def get(file_cid: str):
-    if not fetch_block(file_cid):
-        raise HTTPException(status_code=404, detail="not found")
-    manifest = json.loads(store.get(file_cid))
+@app.get("/files/{file_cid}")
+def download_file(file_cid: str):
+    manifest = get_manifest(file_cid)
     for block_cid in manifest["chunks"]:
         if not fetch_block(block_cid):
             raise HTTPException(status_code=502, detail="missing block")
@@ -50,7 +49,15 @@ def get(file_cid: str):
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )
 
-@app.get("/block/{block_cid}")
+
+@app.get("/manifests/{file_cid}")
+def get_manifest(file_cid: str) -> dict:
+    if not fetch_block(file_cid):
+        raise HTTPException(status_code=404, detail="not found")
+    return json.loads(store.get(file_cid))
+
+
+@app.get("/blocks/{block_cid}")
 def get_block(block_cid: str):
     if not store.has(block_cid):
         raise HTTPException(status_code=404, detail="not found")

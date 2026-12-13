@@ -1,0 +1,18 @@
+services:
+  node1:
+    build: .
+    ports: ["8001:8000"]
+    volumes: ["node1-data:/data"]
+  node2:
+    build: .
+    ports: ["8002:8000"]
+    volumes: ["node2-data:/data"]
+  node3:
+    build: .
+    ports: ["8003:8000"]
+    volumes: ["node3-data:/data"]
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:

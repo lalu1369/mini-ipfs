@@ -8,9 +8,10 @@ from fastapi.responses import Response
 
 from ipfs_node.app.core import cid
 from ipfs_node.app.files import add_file, get_file
-from ipfs_node.app.store import BlockStore
+from ipfs_node.app.store import BlockStore, PgBlockStore
 
-store = BlockStore(os.getenv("DATA_DIR", "data"))
+DATABASE_URL = os.getenv("DATABASE_URL")
+store = PgBlockStore(DATABASE_URL) if DATABASE_URL else BlockStore(os.getenv("DATA_DIR", "data"))
 PEER = os.getenv("IPFS_PEER", "")
 app = FastAPI(title="ipfs-node")
 
@@ -28,6 +29,7 @@ def fetch_block(block_cid: str) -> bool:
         store.put(r.content)
         return True
     return False
+
 
 def notify_peer(file_cid: str) -> None:
     if not PEER:
@@ -66,6 +68,7 @@ def get_manifest(file_cid: str) -> dict:
         raise HTTPException(status_code=404, detail="not found")
     return json.loads(store.get(file_cid))
 
+
 @app.post("/replicate/{file_cid}")
 def replicate(file_cid: str):
     manifest = get_manifest(file_cid)
@@ -73,6 +76,7 @@ def replicate(file_cid: str):
         if not fetch_block(block_cid):
             raise HTTPException(status_code=502, detail="missing block")
     return {"replicated": file_cid}
+
 
 @app.get("/blocks/{block_cid}")
 def get_block(block_cid: str):

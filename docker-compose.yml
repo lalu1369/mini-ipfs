@@ -1,17 +1,47 @@
 services:
+  db1:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs
+      POSTGRES_DB: ipfs
+    volumes: ["db1-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ipfs"]
+      interval: 2s
+      retries: 15
+
+  db2:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs
+      POSTGRES_DB: ipfs
+    volumes: ["db2-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ipfs"]
+      interval: 2s
+      retries: 15
+
   node1:
     build: .
     ports: ["8001:8000"]
-    volumes: ["node1-data:/data"]
     environment:
       IPFS_PEER: http://node2:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@db1:5432/ipfs
+    depends_on:
+      db1:
+        condition: service_healthy
 
   node2:
     build: .
     ports: ["8002:8000"]
-    volumes: ["node2-data:/data"]
     environment:
       IPFS_PEER: http://node1:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@db2:5432/ipfs
+    depends_on:
+      db2:
+        condition: service_healthy
 
   uploader:
     build: ./uploader
@@ -21,5 +51,5 @@ services:
     depends_on: [node1]
 
 volumes:
-  node1-data:
-  node2-data:
+  db1-data:
+  db2-data:

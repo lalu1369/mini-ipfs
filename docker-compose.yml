@@ -13,9 +13,13 @@ services:
     environment:
       IPFS_PEER: http://node1:8000
 
-
+  uploader:
+    build: ./uploader
+    ports: ["8010:8000"]
+    environment:
+      IPFS_NODE: http://node1:8000
+    depends_on: [node1]
 
 volumes:
   node1-data:
   node2-data:
- 

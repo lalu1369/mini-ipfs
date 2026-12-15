@@ -1,6 +1,5 @@
 import json
 import os
-from urllib.parse import quote
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, UploadFile
@@ -10,13 +9,19 @@ from ipfs_node.app.core import cid
 from ipfs_node.app.files import add_file, get_file
 from ipfs_node.app.store import BlockStore, PgBlockStore
 
+# Use Postgres if DATABASE_URL is set, otherwise save blocks in a folder
 DATABASE_URL = os.getenv("DATABASE_URL")
-store = PgBlockStore(DATABASE_URL) if DATABASE_URL else BlockStore(os.getenv("DATA_DIR", "data"))
+if DATABASE_URL:
+    store = PgBlockStore(DATABASE_URL)
+else:
+    store = BlockStore(os.getenv("DATA_DIR", "data"))
+
 PEER = os.getenv("IPFS_PEER", "")
 app = FastAPI(title="ipfs-node")
 
 
-def fetch_block(block_cid: str) -> bool:
+def fetch_block(block_cid):
+    """Make sure we have the block: look locally, otherwise ask the peer."""
     if store.has(block_cid):
         return True
     if not PEER:
@@ -31,7 +36,19 @@ def fetch_block(block_cid: str) -> bool:
     return False
 
 
-def notify_peer(file_cid: str) -> None:
+def fetch_file(file_cid):
+    """Fetch the manifest and all its chunks. Returns the manifest."""
+    if not fetch_block(file_cid):
+        raise HTTPException(status_code=404, detail="not found")
+    manifest = json.loads(store.get(file_cid))
+    for block_cid in manifest["chunks"]:
+        if not fetch_block(block_cid):
+            raise HTTPException(status_code=502, detail="missing block")
+    return manifest
+
+
+def notify_peer(file_cid):
+    """Ask the peer to copy this file (runs after the upload answers)."""
     if not PEER:
         return
     try:
@@ -50,20 +67,13 @@ async def upload_file(file: UploadFile, background_tasks: BackgroundTasks):
 
 @app.get("/files/{file_cid}")
 def download_file(file_cid: str):
-    manifest = get_manifest(file_cid)
-    for block_cid in manifest["chunks"]:
-        if not fetch_block(block_cid):
-            raise HTTPException(status_code=502, detail="missing block")
+    fetch_file(file_cid)
     filename, data = get_file(store, file_cid)
-    return Response(
-        content=data,
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
-    )
+    return Response(content=data, media_type="application/octet-stream")
 
 
 @app.get("/manifests/{file_cid}")
-def get_manifest(file_cid: str) -> dict:
+def get_manifest(file_cid: str):
     if not fetch_block(file_cid):
         raise HTTPException(status_code=404, detail="not found")
     return json.loads(store.get(file_cid))
@@ -71,10 +81,7 @@ def get_manifest(file_cid: str) -> dict:
 
 @app.post("/replicate/{file_cid}")
 def replicate(file_cid: str):
-    manifest = get_manifest(file_cid)
-    for block_cid in manifest["chunks"]:
-        if not fetch_block(block_cid):
-            raise HTTPException(status_code=502, detail="missing block")
+    fetch_file(file_cid)
     return {"replicated": file_cid}
 
 

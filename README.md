@@ -15,8 +15,8 @@ the second one.
 ## 1. Download the project
 
 ```bash
-git clone https://github.com/<your-user>/<your-repo>.git
-cd <your-repo>
+git clone https://github.com/lalu1369/mini-ipfs.git
+cd mini-ipfs
 ```
 
 ## 2. Start the project
@@ -52,7 +52,7 @@ Each service has its own documentation page (Swagger):
 2. Click **POST /generate** → **Try it out** → **Execute**
 3. Copy the `cid` from the response
 4. Open `http://localhost:8002/files/<cid>` (paste your CID)
-5. A PNG image is downloaded from **node 2** 
+5. The image is downloaded from **node 2** (the browser may save it without the .png name)
 
 ## 4. Run the unit tests
 
@@ -68,12 +68,11 @@ pytest
 Expected result:
 
 ```
-20 passed
+18 passed
 ```
 
 The tests check: cutting files into chunks, calculating CIDs, building
-the manifest, rebuilding the file, the API and getting blocks from
-another node. They don't need Docker.
+the manifest, rebuilding the file and the API. They don't need Docker.
 
 ## 5. Run the replication test
 

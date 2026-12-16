@@ -23,11 +23,24 @@ services:
       interval: 2s
       retries: 15
 
+  db3:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs
+      POSTGRES_DB: ipfs
+    volumes: ["db3-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ipfs"]
+      interval: 2s
+      retries: 15
+
   node1:
     build: .
     ports: ["8001:8000"]
     environment:
       IPFS_PEER: http://node2:8000
+      NODE_URL: http://node1:8000
       DATABASE_URL: postgresql://ipfs:ipfs@db1:5432/ipfs
     depends_on:
       db1:
@@ -38,9 +51,22 @@ services:
     ports: ["8002:8000"]
     environment:
       IPFS_PEER: http://node1:8000
+      NODE_URL: http://node2:8000
       DATABASE_URL: postgresql://ipfs:ipfs@db2:5432/ipfs
     depends_on:
       db2:
+        condition: service_healthy
+
+  # New replica: it only knows node1, and finds node2 by itself
+  node3:
+    build: .
+    ports: ["8003:8000"]
+    environment:
+      IPFS_PEER: http://node1:8000
+      NODE_URL: http://node3:8000
+      DATABASE_URL: postgresql://ipfs:ipfs@db3:5432/ipfs
+    depends_on:
+      db3:
         condition: service_healthy
 
   uploader:
@@ -53,3 +79,4 @@ services:
 volumes:
   db1-data:
   db2-data:
+  db3-data:
